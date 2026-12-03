@@ -774,7 +774,8 @@ c=FIRE[Math.floor(rnd()*FIRE.length)],n=46+Math.floor(rnd()*40),big=1+rnd()*.9;
  }
 
  // ───────── Cola: servidor en directo o participantes de muestra ─────────
- const api=body=>fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
+ const TOKEN=new URLSearchParams(location.search).get('token');     // solo si el servidor usa HOOK_TOKEN
+ const api=body=>fetch('api'+(TOKEN?'?token='+encodeURIComponent(TOKEN):''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.json());
  const canPaint=()=>slot<TOTAL&&assigned[slot]&&assigned[slot].p.ready;
  function requestNext(){
    if(slot>=TOTAL||assigned[slot]||asking)return;

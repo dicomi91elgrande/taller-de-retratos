@@ -1,6 +1,87 @@
 # El taller de retratos
 
-Videojuego 2D en pixel art pensado para emitir en **horizontal (16:9)** en TikTok LIVE. Un pintor recorre una galería de 50 cuadros y pinta la foto de perfil de cada participante.
+Juego 2D para emitir en **horizontal (16:9)** en TikTok LIVE. Un pintor recorre una galería de 50 cuadros y pinta la foto de perfil de cada espectador que escribe «yo» en el chat. Los regalos dan prioridad en la cola y mejoran el marco, y una batalla entre los dos mayores donadores («SUPER CUADRO») termina con el pintor pintando la foto del ganador en la fachada de un rascacielos.
+
+No tiene dependencias: el servidor es Python con la librería estándar y el juego es HTML, CSS y JavaScript sin compilar.
+
+## Montarlo desde cero
+
+Esta guía es para quien recibe la carpeta y quiere su propia copia funcionando. Lleva unos 30 minutos.
+
+### 1. Probarlo en local
+
+Hace falta **Python 3.10 o superior**. Nada más.
+
+1. Doble clic en `iniciar.bat`, o en una terminal dentro de la carpeta: `python server.py`.
+2. Se abren el juego (`http://localhost:3220/`) y el panel (`http://localhost:3220/panel`).
+3. En el panel pulsa «+5 espectadores de prueba»: el pintor empieza a pintar.
+4. Pulsa «Empezar batalla», simula un regalo y vuelve a pulsar el botón para ver el súper cuadro.
+
+Sin servidor también se puede ver: `demo.html` se abre con doble clic y usa participantes de muestra.
+
+### 2. Publicarlo en internet
+
+TikTok LIVE Studio no acepta `localhost` como fuente, así que hay que desplegarlo. Con Render (plan gratuito):
+
+1. Sube la carpeta a un repositorio propio de GitHub.
+2. En Render, «New → Blueprint» y elige ese repositorio. El archivo `render.yaml` ya define el servicio (`python server.py`, plan gratuito).
+3. Render te da una dirección del tipo `https://NOMBRE.onrender.com`. En el resto de esta guía, esa es **TU-URL**.
+4. Si quieres otro nombre, cambia `name:` en `render.yaml` antes de desplegar.
+
+Cada `git push` vuelve a desplegar. El plan gratuito duerme tras 15 minutos sin uso (tarda cerca de un minuto en despertar) y **cada despliegue o reinicio borra la cola y la galería**.
+
+### 3. Conectar el chat y los regalos
+
+El juego no habla con TikTok directamente: una aplicación de escritorio (Interactive o TikFinity) lee el directo y manda cada mensaje y cada regalo a `TU-URL/webhook`. En Interactive:
+
+1. Crea un perfil nuevo en «Acciones y Eventos».
+2. Crea dos **acciones** de tipo «Comandos WebHook», método POST, dirección `TU-URL/webhook`, con estos cuerpos:
+
+   ```
+   {"event":"comment","username":"{username}","nickname":"{nickname}","imgprofile":"{imgprofile}","comment":"{comment}"}
+   {"event":"gift","username":"{username}","nickname":"{nickname}","imgprofile":"{imgprofile}","coins":"{coins}","giftid":"{giftid}","giftname":"{giftname}"}
+   ```
+
+   Deja marcada la opción de repetir con cada regalo del combo.
+3. Crea dos **eventos**: «Chat (global)» que active la primera acción y «Gift (mínimo coins)» con valor 1 que active la segunda.
+4. Pruébalo sin directo en «Simular Eventos» (Simular Chat con el texto «yo» y Simular Gift). El botón ▶ de una acción no sirve para probar: manda los campos vacíos.
+
+`TU-URL/debug` enseña las últimas peticiones recibidas, por si algo no llega.
+
+### 4. Iconos de los regalos
+
+Interactive no manda la imagen del regalo, solo su ID y su nombre. El icono sale de `regalos.json`, que ya viene incluido. Para actualizarlo cuando TikTok añada regalos, ejecuta `python actualizar_regalos.py` en un PC con Interactive instalado (lee su catálogo de `%APPDATA%\Interactive`) y sube el archivo.
+
+### 5. Fuentes en TikTok LIVE Studio
+
+Añade tres fuentes de tipo enlace:
+
+| Fuente | Dirección | Tamaño |
+| --- | --- | --- |
+| Juego | `TU-URL/` | 1920 × 1080 |
+| Cola | `TU-URL/cola` | 420 × 600 |
+| Súper cuadro | `TU-URL/batalla` | 600 × 280 |
+
+### 6. Botón de la batalla
+
+`TU-URL/do/batalla` empieza la batalla o, si ya hay una, la cierra, lanza el súper cuadro del ganador y empieza la siguiente. Se puede pulsar desde el panel o poner en un Stream Deck: acción «Sitio web» (Sistema), esa dirección y «Solicitud GET en segundo plano».
+
+### 7. Proteger el panel (opcional)
+
+Sin protección, cualquiera que conozca TU-URL puede usar el panel. Si defines la variable de entorno `HOOK_TOKEN` en Render, `/webhook`, `/api` y `/do/…` exigen `?token=EL-TOKEN`; añádelo a las direcciones de Interactive, del Stream Deck, del panel (`/panel?token=…`) y de la fuente del juego (`/?token=…`). Los widgets de cola y batalla no lo necesitan. Esta opción no se ha probado en directo.
+
+### Rutina de cada directo
+
+1. Abre `TU-URL/panel` dos minutos antes para despertar el servidor.
+2. «Reiniciar todo» en el panel si quieres empezar de cero.
+3. Conecta Interactive al directo con el perfil del juego.
+4. Inicia el directo y pulsa el botón de batalla cuando quieras.
+
+No abras el juego en dos sitios a la vez (cada copia pediría participantes por su cuenta) y no despliegues cambios durante un directo.
+
+## La instalación original
+
+Lo que sigue describe la copia de quien creó el proyecto; sirve de referencia.
 
 ## Abrir el juego
 
@@ -88,14 +169,22 @@ En el código: `battle_button()` y `battle_add()` en `server.py`; `startMural()`
 
 | Archivo | Contenido |
 | --- | --- |
-| `index.html` | Escenario 16:9: lienzo del juego y HUD (título, contador, participante, cola, cartel de galería, controles). |
+| `index.html` | Escenario 16:9: las capas del juego y el HUD (contador, participante, cola, cartel de galería, controles). |
 | `estilos.css` | Aspecto del HUD. Las medidas usan `cqw` para escalar con el ancho del escenario. |
-| `juego.js` | Todo el juego: sala, cuadros, pintor, luces, partículas, pinceladas y conexión con la cola. |
-| `server.py` | Servidor sin dependencias: cola, webhook, SSE, proxy de avatares y estado en `state.json`. |
+| `juego.js` | Todo el juego: sala, cuadros, pintor, luces, partículas, pinceladas, súper cuadro, música y conexión con la cola. |
+| `server.py` | Servidor sin dependencias: cola, batalla, webhook, SSE, proxy de avatares y estado en `state.json`. |
 | `panel.html` | Panel de control y simulador (`/panel`). |
+| `cola.html` | Widget de la cola (`/cola`). |
+| `batalla.html` | Widget SUPER CUADRO (`/batalla`). |
+| `regalos.json` | Catálogo de regalos de TikTok: ID → nombre, monedas e icono. |
+| `actualizar_regalos.py` | Regenera `regalos.json` desde el catálogo de Interactive. |
+| `prueba_carga.py` | Prueba de carga de la cola (cientos de «yo» y regalos a la vez). Reinicia el servidor al que apunte. |
+| `render.yaml`, `requirements.txt` | Despliegue en Render. No hay dependencias que instalar. |
 | `iniciar.bat` | Arranca el servidor y abre juego y panel. |
-| `assets/retratos.jpg` | Cuatro fotos ficticias en una cuadrícula 2 × 2. |
-| `demo.html` | Copia autónoma generada por `construir-demo.ps1`. No la edites a mano. |
+| `construir-demo.ps1` | Regenera `demo.html`. |
+| `assets/retratos.jpg` | Cuatro fotos ficticias en una cuadrícula 2 × 2, para el modo demo y los espectadores de prueba. |
+| `demo.html` | Copia autónoma del juego para abrir sin servidor. No la edites a mano. |
+| `state.json` | Lo crea el servidor al funcionar (cola, galería, batalla). No se sube al repositorio. |
 
 ## Cómo funciona
 
@@ -108,7 +197,9 @@ El mundo se dibuja en un Canvas de **480 × 270** píxeles que se amplía sin su
 3. **`admire`**: destello, lluvia de chispas, el pintor se aparta y celebra.
 4. **`fade`**: tras el cuadro 50 sale por la puerta, se funde a negro y empieza otra galería con otro color de pared (`THEMES`).
 
-El orden de dibujo está en `draw()`: fondo prerenderizado (`buildTile`), luces, decoración, cuadros (`drawFrame`), pintor (`drawPainter`), partículas, plantas en primer plano y viñeta. El pintor se dibuja en un sprite aparte para añadirle el contorno y poder voltearlo.
+El orden de dibujo está en `draw()`: fondo prerenderizado (`buildTile`), luces, decoración, cuadros (`drawFrame`), fotos en alta resolución, pintor (`drawPainter`), partículas, plantas en primer plano y viñeta. El pintor se dibuja con formas suaves en un sprite aparte a 4× de resolución, para añadirle el contorno y poder voltearlo, y va en la capa `.fotos`.
+
+Las fotos solo se convierten a lienzo cuando toca pintarlas (`picOf`), los cuadros ya colgados sueltan las versiones intermedias (`slim`) y al cambiar de galería se libera todo; así la memoria no crece con la cola.
 
 ### Efecto de las Rosas
 
@@ -121,11 +212,11 @@ El orden de dibujo está en `draw()`: fondo prerenderizado (`buildTile`), luces,
 | 5–19 | Marco de gala | Esquinas con gemas, brillos permanentes y lluvia de pétalos. |
 | 20+ | Obra maestra | Corona, rayos de luz tras el cuadro y más chispas. |
 
-Los umbrales son provisionales; se ajustarán al conectar los regalos reales.
+La cifra es el total de monedas regaladas (una Rosa vale 1). Los umbrales son provisionales y están en `tierOf()`, en `juego.js`.
 
 ## Cómo se conectan juego y servidor
 
-Cada cuadro guarda una ficha `{id, coins, p}` en `assigned[i]`; `p` es la persona, con su foto ya convertida a los tres acabados (`makePic`). Las fotos reales se bajan por `/avatar?u=…`, que las pide con cabecera de TikTok para que el Canvas pueda leer sus píxeles; si no hay foto o falla, se pinta una silueta.
+Cada cuadro guarda una ficha `{id, coins, p}` en `assigned[i]`; `p` es la persona; su foto se convierte a los tres acabados (`makePic`) cuando le toca pintarse. Las fotos reales se bajan por `/avatar?u=…`, que las pide con cabecera de TikTok para que el Canvas pueda leer sus píxeles; si no hay foto o falla, se pinta una silueta.
 
 - `requestNext()` pide participante (`next`) y `done` avisa al terminar. `next` devuelve el mismo participante si había uno a medias, así una recarga repinta el cuadro en curso.
 - `onState()` recibe cada cambio del servidor: actualiza la cola del HUD, sube las monedas del cuadro en curso, muestra los avisos y detecta saltos o reinicios hechos desde el panel.
@@ -133,6 +224,7 @@ Cada cuadro guarda una ficha `{id, coins, p}` en `assigned[i]`; `p` es la person
 
 ## Qué falta
 
+- Probarlo en un directo real: fotos de perfil de TikTok, sonido dentro de TikTok LIVE Studio y carga con chat de verdad.
 - Ajustar los umbrales de los marcos con regalos reales.
 - Quitar un cuadro ya terminado de la pared (hoy solo se puede saltar el que se está pintando).
 
